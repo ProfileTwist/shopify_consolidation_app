@@ -47,9 +47,10 @@ class PullShopifyDataJob implements ShouldQueue
         ]);
 
         try {
+            // Products first so order line items can link to them.
+            $this->syncProducts($client, $connection);
             $orderCount = $this->syncOrders($client, $connection);
             $this->syncPayouts($client, $connection);
-            $this->syncProducts($client, $connection);
 
             $connection->update([
                 'status' => 'healthy',
@@ -84,9 +85,20 @@ class PullShopifyDataJob implements ShouldQueue
     {
         $count = 0;
 
+        // Map this store's Shopify product ids -> local Product ids for linking.
+        $productMap = Product::where('store_id', $connection->id)->pluck('id', 'shopify_id');
+
         foreach ($client->fetchOrders($connection) as $order) {
-            DB::transaction(function () use ($connection, $order, &$count) {
-                $lineItems = $order['line_items'] ?? [];
+            $lineItems = $order['line_items'] ?? [];
+
+            // Skip orders with no catalog-linked line items (legacy custom
+            // line-item data) — this consolidator is organised around products.
+            $hasProduct = collect($lineItems)->contains(fn ($li) => ! empty($li['shopify_product_id']));
+            if (! $hasProduct) {
+                continue;
+            }
+
+            DB::transaction(function () use ($connection, $order, $lineItems, $productMap, &$count) {
                 unset($order['line_items']);
 
                 $model = SalesOrder::updateOrCreate(
@@ -95,6 +107,8 @@ class PullShopifyDataJob implements ShouldQueue
                 );
 
                 foreach ($lineItems as $item) {
+                    // Link the line item to the catalog product (by Shopify product id).
+                    $item['product_id'] = $productMap[$item['shopify_product_id'] ?? null] ?? null;
                     $model->lineItems()->updateOrCreate(['shopify_id' => $item['shopify_id']], $item);
                 }
 

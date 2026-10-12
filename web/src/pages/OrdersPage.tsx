@@ -1,6 +1,9 @@
 import { useState } from "react"
+import { useNavigate } from "react-router-dom"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
+import { toast } from "sonner"
 import { api } from "@/lib/api"
+import { useAuth } from "@/lib/auth"
 import type { Connection, Paginated, SalesOrder } from "@/lib/types"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
@@ -22,6 +25,9 @@ import {
 } from "@/components/ui/select"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { StatCards } from "@/components/StatCards"
+import MonthlyChart from "@/components/MonthlyChart"
+
+interface MonthPoint { month: string; orders_count: number; orders_total: number; payouts_net: number }
 
 function money(amount: string, currency: string) {
   return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(Number(amount))
@@ -44,15 +50,27 @@ function statusVariant(status: string | null): "default" | "secondary" | "destru
 const ALL = "all"
 
 export default function OrdersPage() {
+  const navigate = useNavigate()
+  const { user } = useAuth()
   const [search, setSearch] = useState("")
   const [status, setStatus] = useState(ALL)
   const [financial, setFinancial] = useState(ALL)
   const [connectionId, setConnectionId] = useState(ALL)
+  const [chartStore, setChartStore] = useState(ALL)
   const [page, setPage] = useState(1)
 
   const { data: connections } = useQuery({
     queryKey: ["connections"],
     queryFn: async () => (await api.get<{ data: Connection[] }>("/connections")).data.data,
+  })
+
+  const { data: series } = useQuery({
+    queryKey: ["stats-timeseries", chartStore],
+    queryFn: async () => {
+      const params: Record<string, string | number> = {}
+      if (chartStore !== ALL) params.connection_id = chartStore
+      return (await api.get<{ data: MonthPoint[] }>("/stats/timeseries", { params })).data.data
+    },
   })
 
   const { data, isFetching } = useQuery({
@@ -80,7 +98,43 @@ export default function OrdersPage() {
         </p>
       </div>
 
+      {user?.connect_url && (
+        <Card>
+          <CardHeader><CardTitle>Connect a store</CardTitle></CardHeader>
+          <CardContent className="space-y-2">
+            <p className="text-sm text-muted-foreground">Share this link with a store owner to connect their Shopify store to your account.</p>
+            <div className="flex items-center gap-2">
+              <Input readOnly value={user.connect_url} className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
+              <Button variant="outline" onClick={() => { navigator.clipboard?.writeText(user.connect_url!); toast.success("Link copied") }}>Copy</Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       <StatCards />
+
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
+          <CardTitle>Orders &amp; payouts — month to month</CardTitle>
+          <Select value={chartStore} onValueChange={setChartStore}>
+            <SelectTrigger className="w-[200px]"><SelectValue placeholder="Shop" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>All shops</SelectItem>
+              {connections?.map((c) => (
+                <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </CardHeader>
+        <CardContent>
+          {series && series.length > 0
+            ? <MonthlyChart data={series} />
+            : <p className="text-sm text-muted-foreground">No data yet.</p>}
+          <p className="mt-3 text-xs text-muted-foreground">
+            Stats are recalculated at the end of each day.
+          </p>
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>
@@ -150,7 +204,7 @@ export default function OrdersPage() {
               </TableRow>
             )}
             {orders.map((o) => (
-              <TableRow key={o.id}>
+              <TableRow key={o.id} className="cursor-pointer" onClick={() => navigate(`/orders/${o.id}`)}>
                 <TableCell className="font-medium">{o.order_number}</TableCell>
                 <TableCell>{o.connection.name}</TableCell>
                 <TableCell>{o.account_name}</TableCell>

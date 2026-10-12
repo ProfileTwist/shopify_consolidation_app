@@ -23,11 +23,13 @@ class SyncDueConnectionsCommand extends Command
 
     public function handle(): int
     {
-        $connections = Store::where('is_active', true)->get();
+        $connections = Store::where('is_active', true)->with('partner')->get();
         $dispatched = 0;
 
         foreach ($connections as $connection) {
-            $interval = max(5, (int) $connection->sync_interval_seconds);
+            // Polling frequency is set per partner; fall back to the store's own
+            // value for any store not yet attached to a partner.
+            $interval = max(5, (int) ($connection->partner->sync_interval_seconds ?? $connection->sync_interval_seconds));
             $gate = "sync-due:{$connection->id}";
 
             // Cache::add only succeeds if the key is absent -> once per interval.

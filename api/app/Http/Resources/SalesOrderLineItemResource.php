@@ -16,6 +16,13 @@ class SalesOrderLineItemResource extends JsonResource
             'quantity' => $this->quantity,
             'unit_price' => $this->unit_price,
             'total_price' => $this->total_price,
+            // Linked catalog product (null if the line item isn't tied to one).
+            'product' => $this->whenLoaded('product', fn () => $this->product ? [
+                'id' => $this->product->id,
+                'title' => $this->product->title,
+                'vendor' => $this->product->vendor,
+                'product_type' => $this->product->product_type,
+            ] : null),
         ];
     }
 }

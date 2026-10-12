@@ -27,7 +27,7 @@ export default function LoginPage() {
     formState: { errors, isSubmitting },
   } = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: { email: "admin@demo.test", password: "password" },
+    defaultValues: { email: "", password: "" },
   })
 
   async function onSubmit(values: FormValues) {
@@ -65,9 +65,6 @@ export default function LoginPage() {
             <Button type="submit" className="w-full" disabled={isSubmitting}>
               {isSubmitting ? "Signing in..." : "Sign in"}
             </Button>
-            <p className="text-center text-xs text-muted-foreground">
-              Demo: admin@demo.test / viewer@demo.test — password
-            </p>
           </form>
         </CardContent>
       </Card>

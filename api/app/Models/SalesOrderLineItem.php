@@ -10,6 +10,8 @@ class SalesOrderLineItem extends Model
     protected $fillable = [
         'sales_order_id',
         'shopify_id',
+        'shopify_product_id',
+        'product_id',
         'product_name',
         'quantity',
         'unit_price',
@@ -30,5 +32,10 @@ class SalesOrderLineItem extends Model
     public function order(): BelongsTo
     {
         return $this->belongsTo(SalesOrder::class, 'sales_order_id');
+    }
+
+    public function product(): BelongsTo
+    {
+        return $this->belongsTo(Product::class, 'product_id');
     }
 }

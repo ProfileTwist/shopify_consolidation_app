@@ -1,10 +1,28 @@
 export interface User {
   id: number
+  type?: "staff" | "partner"
   name: string
   email: string
   roles: string[]
   permissions: string[]
+  partner?: { id: number; name: string } | null
+  connect_url?: string | null
   created_at?: string
+}
+
+export interface OrderLineItem {
+  id: number
+  shopify_id: string
+  product_name: string | null
+  quantity: string
+  unit_price: string
+  total_price: string
+  product?: {
+    id: number
+    title: string | null
+    vendor: string | null
+    product_type: string | null
+  } | null
 }
 
 export interface SalesOrder {
@@ -14,6 +32,8 @@ export interface SalesOrder {
   status: string | null
   financial_status: string | null
   fulfillment_status: string | null
+  cancelled_at: string | null
+  cancel_reason: string | null
   account_name: string | null
   customer_email: string | null
   currency: string
@@ -21,6 +41,45 @@ export interface SalesOrder {
   shopify_created_at: string | null
   shopify_updated_at: string | null
   connection: { id: number; name?: string }
+  line_items?: OrderLineItem[]
+}
+
+export interface PartnerUser {
+  id: number
+  name: string
+  email: string
+  role: string
+  partner_id: number
+}
+
+export interface PartnerStore {
+  id: number
+  name: string
+  shop_domain: string | null
+  status: string | null
+  last_synced_at: string | null
+  orders_count: number
+  payouts_count: number
+  products_count: number
+}
+
+export interface Partner {
+  id: number
+  name: string
+  is_active: boolean
+  sync_interval_seconds: number
+  connect_url: string
+  orders_count: number
+  payouts_count: number
+  products_count: number
+  stores: PartnerStore[]
+  users: PartnerUser[]
+}
+
+export interface UnassignedStore {
+  id: number
+  name: string
+  shop_domain: string | null
 }
 
 export interface Connection {

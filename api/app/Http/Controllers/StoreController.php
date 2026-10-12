@@ -11,12 +11,12 @@ use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
 class StoreController extends Controller
 {
-    public function index(): AnonymousResourceCollection
+    public function index(Request $request): AnonymousResourceCollection
     {
-        $connections = Store::query()
-            ->withCount(['orders', 'payouts'])
-            ->orderBy('name')
-            ->get();
+        $query = Store::query()->withCount(['orders', 'payouts']);
+        $this->scopeToVendor($query, $request, 'id');
+
+        $connections = $query->orderBy('name')->get();
 
         return StoreResource::collection($connections);
     }
@@ -25,14 +25,15 @@ class StoreController extends Controller
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'auth_type' => ['required', 'in:mock,token,oauth'],
+            'auth_type' => ['required', 'in:mock,oauth'],
             'shop_domain' => ['nullable', 'string'],
-            'access_token' => ['nullable', 'string'],
             'payments_enabled' => ['boolean'],
             'is_active' => ['boolean'],
             'sync_interval_seconds' => ['integer', 'min:5', 'max:86400'],
         ]);
 
+        // No manual access token: OAuth (the installable Shopify app) provides it
+        // via the callback.
         $data['platform'] = 'shopify';
         $connection = Store::create($data);
 
@@ -45,9 +46,8 @@ class StoreController extends Controller
     {
         $data = $request->validate([
             'name' => ['sometimes', 'string', 'max:255'],
-            'auth_type' => ['sometimes', 'in:mock,token,oauth'],
+            'auth_type' => ['sometimes', 'in:mock,oauth'],
             'shop_domain' => ['nullable', 'string'],
-            'access_token' => ['nullable', 'string'],
             'payments_enabled' => ['boolean'],
             'is_active' => ['boolean'],
             'sync_interval_seconds' => ['integer', 'min:5', 'max:86400'],

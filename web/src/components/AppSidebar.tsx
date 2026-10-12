@@ -1,5 +1,5 @@
 import { Link, useLocation } from "react-router-dom"
-import { ShoppingCart, Wallet, Package, Plug, Users, Store, ChevronsUpDown, LogOut } from "lucide-react"
+import { ShoppingCart, Wallet, Package, Users, Store, Building2, ChevronsUpDown, LogOut } from "lucide-react"
 import { useAuth } from "@/lib/auth"
 import {
   Sidebar,
@@ -26,8 +26,8 @@ const nav = [
   { to: "/", label: "Orders", icon: ShoppingCart },
   { to: "/payouts", label: "Payouts", icon: Wallet },
   { to: "/products", label: "Products", icon: Package },
-  { to: "/connections", label: "Connections", icon: Plug },
-  { to: "/users", label: "Users", icon: Users, perm: "manage users" },
+  { to: "/partners", label: "Partners", icon: Building2, perm: "manage users" },
+  { to: "/users", label: "Admins", icon: Users, perm: "manage users" },
 ]
 
 export function AppSidebar() {

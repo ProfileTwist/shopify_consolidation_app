@@ -98,6 +98,7 @@ class ShopifyClient
                 'raw' => $o,
                 'line_items' => collect($o['line_items'] ?? [])->map(fn ($li) => [
                     'shopify_id' => (string) ($li['id'] ?? ''),
+                    'shopify_product_id' => isset($li['product_id']) ? (string) $li['product_id'] : null,
                     'product_name' => $li['title'] ?? null,
                     'quantity' => (float) ($li['quantity'] ?? 0),
                     'unit_price' => (float) ($li['price'] ?? 0),
@@ -228,7 +229,8 @@ class ShopifyClient
 
         $financial = ['paid', 'paid', 'paid', 'pending', 'partially_refunded', 'refunded', 'voided'];
         $fulfillment = ['fulfilled', 'fulfilled', 'partial', 'unfulfilled'];
-        $products = ['Cabernet Sauvignon', 'Kentucky Bourbon', 'Hazy IPA 6pk', 'Silver Tequila', 'Prosecco DOC', 'Single Malt Scotch'];
+        // Same catalog as mockProducts(), so line items link to real mock products.
+        $catalog = ['Cabernet Sauvignon', 'Kentucky Straight Bourbon', 'Hazy IPA 6-pack', 'Silver Tequila', 'Prosecco DOC', 'Single Malt Scotch', 'London Dry Gin', 'Spiced Rum'];
         $orders = [];
 
         for ($i = 1; $i <= $this->orderCount(); $i++) {
@@ -236,13 +238,15 @@ class ShopifyClient
             $lines = [];
             $total = 0.0;
             for ($l = 1; $l <= $lineCount; $l++) {
+                $pi = mt_rand(0, count($catalog) - 1);
                 $qty = mt_rand(1, 12);
                 $unit = round(mt_rand(899, 8999) / 100, 2);
                 $lineTotal = round($qty * $unit, 2);
                 $total += $lineTotal;
                 $lines[] = [
                     'shopify_id' => $this->orderExternalId($connection, $i) . "-L{$l}",
-                    'product_name' => $products[array_rand($products)],
+                    'shopify_product_id' => sprintf('prod-%d-%03d', $connection->id, $pi + 1),
+                    'product_name' => $catalog[$pi],
                     'quantity' => $qty,
                     'unit_price' => $unit,
                     'total_price' => $lineTotal,

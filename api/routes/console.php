@@ -15,8 +15,8 @@ Schedule::command('sync:due')
     ->everyTenSeconds()
     ->withoutOverlapping();
 
-// Reconciliation safety-net: re-pull every active connection hourly so any
-// missed webhook/event self-heals. Runs across all stores; each job is isolated.
+// Reconciliation safety-net: re-pull every active connection daily so any
+// missed webhook/event self-heals. Per-partner cadence is handled by sync:due.
 Schedule::command('shopify:sync')
-    ->hourly()
+    ->daily()
     ->withoutOverlapping();

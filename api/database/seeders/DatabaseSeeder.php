@@ -15,6 +15,12 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
+        // Roles + permissions: safe in every environment (incl. production).
         $this->call(RolePermissionSeeder::class);
+
+        // Demo accounts (known passwords): local/qa only, never production.
+        if (! app()->environment('production')) {
+            $this->call(DemoUsersSeeder::class);
+        }
     }
 }

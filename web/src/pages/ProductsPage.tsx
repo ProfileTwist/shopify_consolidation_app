@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { useNavigate } from "react-router-dom"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { api } from "@/lib/api"
 import type { Connection, Paginated, Product } from "@/lib/types"
@@ -33,6 +34,7 @@ function priceRange(p: Product) {
 }
 
 export default function ProductsPage() {
+  const navigate = useNavigate()
   const [search, setSearch] = useState("")
   const [connectionId, setConnectionId] = useState(ALL)
   const [page, setPage] = useState(1)
@@ -111,7 +113,11 @@ export default function ProductsPage() {
                   </TableRow>
                 )}
                 {products.map((p) => (
-                  <TableRow key={p.id}>
+                  <TableRow
+                    key={p.id}
+                    onClick={() => navigate(`/products/${p.id}`)}
+                    className="cursor-pointer"
+                  >
                     <TableCell className="font-medium">{p.title}</TableCell>
                     <TableCell>{p.store.name}</TableCell>
                     <TableCell className="text-muted-foreground">{p.vendor}</TableCell>

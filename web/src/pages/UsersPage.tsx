@@ -22,7 +22,9 @@ import {
 
 const schema = z.object({
   name: z.string().min(1, "Name is required"),
-  email: z.string().email(),
+  email: z.string().email().refine((e) => e.toLowerCase().endsWith("@liquorpilot.com"), {
+    message: "Internal accounts must use a @liquorpilot.com email",
+  }),
   password: z.string().min(8, "Min 8 characters"),
   role: z.string().min(1, "Pick a role"),
 })
@@ -49,11 +51,12 @@ export default function UsersPage() {
   const createMutation = useMutation({
     mutationFn: (v: FormValues) => api.post("/users", v),
     onSuccess: () => {
-      toast.success("User created")
+      toast.success("Admin created")
       reset()
       qc.invalidateQueries({ queryKey: ["users"] })
     },
-    onError: (e) => toast.error((e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? "Could not create user"),
+    onError: (e) => toast.error((e as { response?: { data?: { errors?: Record<string, string[]>, message?: string } } })?.response?.data?.errors?.email?.[0]
+      ?? (e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? "Could not create user"),
   })
 
   const roleMutation = useMutation({
@@ -77,14 +80,14 @@ export default function UsersPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold">Users &amp; Roles</h1>
+        <h1 className="text-2xl font-semibold">Admins</h1>
         <p className="text-sm text-muted-foreground">
-          Manage who can access the consolidator. A role grants a set of permissions.
+          Internal LiquorPilot staff (admin, manager, viewer). Partner logins are managed in Partners.
         </p>
       </div>
 
       <Card>
-        <CardHeader><CardTitle>Users</CardTitle></CardHeader>
+        <CardHeader><CardTitle>Staff</CardTitle></CardHeader>
         <CardContent>
           <div className="rounded-md border">
             <Table>
@@ -138,7 +141,7 @@ export default function UsersPage() {
       </Card>
 
       <Card className="max-w-lg">
-        <CardHeader><CardTitle>Add a user</CardTitle></CardHeader>
+        <CardHeader><CardTitle>Add an admin</CardTitle></CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit((v) => createMutation.mutate(v))} className="space-y-4">
             <div className="grid grid-cols-2 gap-4">
@@ -155,7 +158,7 @@ export default function UsersPage() {
               </div>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="email">Email</Label>
+              <Label htmlFor="email">Email (@liquorpilot.com)</Label>
               <Input id="email" type="email" {...register("email")} />
               {errors.email && <p className="text-sm text-destructive">{errors.email.message}</p>}
             </div>
@@ -164,7 +167,7 @@ export default function UsersPage() {
               <Input id="password" type="password" {...register("password")} />
               {errors.password && <p className="text-sm text-destructive">{errors.password.message}</p>}
             </div>
-            <Button type="submit" disabled={isSubmitting || createMutation.isPending}>Create user</Button>
+            <Button type="submit" disabled={isSubmitting || createMutation.isPending}>Create admin</Button>
           </form>
         </CardContent>
       </Card>

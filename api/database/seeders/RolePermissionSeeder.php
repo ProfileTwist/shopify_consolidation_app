@@ -30,25 +30,18 @@ class RolePermissionSeeder extends Seeder
         $admin = Role::findOrCreate('admin');
         $admin->syncPermissions($permissions);
 
+        // Managers can view data but NOT manage connections — connection
+        // management (adding/removing partner stores) is admin-only.
         $manager = Role::findOrCreate('manager');
-        $manager->syncPermissions(['view orders', 'manage connections']);
+        $manager->syncPermissions(['view orders']);
 
         $viewer = Role::findOrCreate('viewer');
         $viewer->syncPermissions(['view orders']);
 
-        // Demo users
-        $adminUser = User::updateOrCreate(
-            ['email' => 'admin@demo.test'],
-            ['name' => 'Admin User', 'password' => Hash::make('password')]
-        );
-        $adminUser->syncRoles(['admin']);
+        // Partner admins are NOT spatie roles — they live in the partner_users
+        // table and are scoped to their store in the controllers.
 
-        $viewerUser = User::updateOrCreate(
-            ['email' => 'viewer@demo.test'],
-            ['name' => 'Viewer User', 'password' => Hash::make('password')]
-        );
-        $viewerUser->syncRoles(['viewer']);
-
-        // No demo stores are seeded — connect real Shopify stores via the app.
+        // NOTE: demo users are seeded separately in DemoUsersSeeder (non-prod only).
+        // This seeder is safe to run in every environment, including production.
     }
 }

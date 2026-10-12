@@ -14,8 +14,10 @@ class SalesOrderController extends Controller
      */
     public function index(Request $request): AnonymousResourceCollection
     {
-        $orders = SalesOrder::query()
-            ->with('connection')
+        $query = SalesOrder::query()->with('connection');
+        $this->scopeToVendor($query, $request);
+
+        $orders = $query
             ->when($request->filled('connection_id'), fn ($q) =>
                 $q->where('store_id', $request->integer('connection_id')))
             ->when($request->filled('status'), fn ($q) =>
@@ -33,9 +35,11 @@ class SalesOrderController extends Controller
         return SalesOrderResource::collection($orders);
     }
 
-    public function show(SalesOrder $order): SalesOrderResource
+    public function show(Request $request, SalesOrder $order): SalesOrderResource
     {
-        $order->load(['connection', 'lineItems']);
+        $this->authorizeStoreAccess($request, $order->store_id);
+
+        $order->load(['connection', 'lineItems.product']);
 
         return new SalesOrderResource($order);
     }

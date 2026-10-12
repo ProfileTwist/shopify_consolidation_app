@@ -1,12 +1,14 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react"
-import { api, getToken, setToken } from "./api"
+import { api, clearActiveToken, getToken, isImpersonating, setImpersonationToken, setToken } from "./api"
 import type { User } from "./types"
 
 interface AuthState {
   user: User | null
   loading: boolean
+  impersonating: boolean
   login: (email: string, password: string) => Promise<void>
   logout: () => Promise<void>
+  exitImpersonation: () => void
   can: (permission: string) => boolean
 }
 
@@ -15,6 +17,21 @@ const AuthContext = createContext<AuthState | undefined>(undefined)
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [loading, setLoading] = useState(true)
+  const [impersonating, setImpersonating] = useState(isImpersonating())
+
+  // A "View as partner" window opens with ?impersonate=<token>; capture it into
+  // this tab's session (isolated from the admin tab) and strip it from the URL.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const token = params.get("impersonate")
+    if (token) {
+      setImpersonationToken(token)
+      setImpersonating(true)
+      params.delete("impersonate")
+      const qs = params.toString()
+      window.history.replaceState({}, "", window.location.pathname + (qs ? `?${qs}` : ""))
+    }
+  }, [])
 
   // Restore the session on first load if a token exists.
   useEffect(() => {
@@ -25,7 +42,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     api
       .get<User>("/me")
       .then((res) => setUser(res.data))
-      .catch(() => setToken(null))
+      .catch(() => clearActiveToken())
       .finally(() => setLoading(false))
   }, [])
 
@@ -35,7 +52,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(res.data.user)
   }
 
+  function exitImpersonation() {
+    setImpersonationToken(null)
+    setImpersonating(false)
+    setUser(null)
+    // This tab was opened just for the "view as" session — close it if we can,
+    // otherwise fall back to the login screen.
+    window.close()
+    window.location.href = "/login"
+  }
+
   async function logout() {
+    // In an impersonation tab, "log out" just ends the view-as session and must
+    // not touch the admin's own token (shared in localStorage).
+    if (isImpersonating()) {
+      exitImpersonation()
+      return
+    }
     try {
       await api.post("/logout")
     } finally {
@@ -47,7 +80,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const can = (permission: string) => !!user?.permissions.includes(permission)
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout, can }}>
+    <AuthContext.Provider value={{ user, loading, impersonating, login, logout, exitImpersonation, can }}>
       {children}
     </AuthContext.Provider>
   )
