@@ -44,6 +44,10 @@ return [
     'sources' => [
         'shopify' => [
             'secret' => env('SHOPIFY_WEBHOOK_SECRET'),
+            // Extra Shopify apps on the same backend (e.g. a retailer-branded custom app):
+            // JSON {"<key>":{"client_id":"…","client_secret":"…","name":"…"}}. Each
+            // client_secret is also accepted when verifying webhooks.
+            'extra_apps' => json_decode((string) env('SHOPIFY_EXTRA_APPS', '{}'), true) ?: [],
             // Skip verification for local testing only. NEVER true in production.
             'skip_verification' => (bool) env('SHOPIFY_WEBHOOK_SKIP_VERIFY', false),
         ],

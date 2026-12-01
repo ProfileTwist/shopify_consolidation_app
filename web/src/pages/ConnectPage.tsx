@@ -73,9 +73,14 @@ export default function ConnectPage() {
 
           {!isError && !done && !isLoading && (
             <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (shop.trim()) connect.mutate() }}>
-              <p className="text-sm text-muted-foreground">
-                Enter your Shopify store domain to securely connect it. You'll approve the install on Shopify.
-              </p>
+              <ol className="list-decimal space-y-1.5 pl-5 text-sm text-muted-foreground">
+                <li>
+                  Enter your store's Shopify address below — it ends in{" "}
+                  <code className="text-xs">.myshopify.com</code> (Shopify admin → Settings → Domains).
+                </li>
+                <li>Click <span className="font-medium text-foreground">Connect with Shopify</span>, sign in to Shopify if asked.</li>
+                <li>Review the access request and click <span className="font-medium text-foreground">Install</span>. You'll come back here when it's done.</li>
+              </ol>
               <div className="space-y-2">
                 <Label htmlFor="shop">Shopify store domain</Label>
                 <Input id="shop" value={shop} onChange={(e) => setShop(e.target.value)} placeholder="your-store.myshopify.com" />
@@ -84,6 +89,10 @@ export default function ConnectPage() {
               <Button type="submit" className="w-full" disabled={connect.isPending}>
                 {connect.isPending ? "Connecting…" : "Connect with Shopify"}
               </Button>
+              <p className="text-xs text-muted-foreground">
+                If Shopify says “This app can't be installed yet”, your store hasn't been enabled. Contact{" "}
+                {data?.name ?? "the person who sent this link"} with your store address and try again once they confirm.
+              </p>
             </form>
           )}
         </CardContent>

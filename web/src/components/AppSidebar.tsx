@@ -53,7 +53,7 @@ export function AppSidebar() {
                   <Store className="size-4" />
                 </div>
                 <div className="grid flex-1 text-left text-sm leading-tight">
-                  <span className="truncate font-semibold">Consolidator</span>
+                  <span className="truncate font-semibold">Liquor eCommerce</span>
                   <span className="truncate text-xs text-muted-foreground">Orders &amp; Payouts</span>
                 </div>
               </Link>

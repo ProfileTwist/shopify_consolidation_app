@@ -101,8 +101,24 @@ export default function OrdersPage() {
       {user?.connect_url && (
         <Card>
           <CardHeader><CardTitle>Connect a store</CardTitle></CardHeader>
-          <CardContent className="space-y-2">
-            <p className="text-sm text-muted-foreground">Share this link with a store owner to connect their Shopify store to your account.</p>
+          <CardContent className="space-y-3">
+            <ol className="list-decimal space-y-1.5 pl-5 text-sm text-muted-foreground">
+              <li>
+                <span className="font-medium text-foreground">Send us the store's Shopify address</span> (e.g.{" "}
+                <code className="text-xs">their-store.myshopify.com</code>, found in Shopify admin under Settings → Domains).
+                We enable the store for installation, usually the same day.
+              </li>
+              <li>
+                <span className="font-medium text-foreground">After we confirm,</span> send the store owner the link below.
+              </li>
+              <li>
+                <span className="font-medium text-foreground">The owner opens it,</span> enters their store address and clicks{" "}
+                <span className="font-medium text-foreground">Install</span> on Shopify. Orders start appearing here shortly after.
+              </li>
+            </ol>
+            <p className="text-xs text-muted-foreground">
+              If Shopify says “This app can't be installed yet”, the store hasn't been enabled — send us its address first.
+            </p>
             <div className="flex items-center gap-2">
               <Input readOnly value={user.connect_url} className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
               <Button variant="outline" onClick={() => { navigator.clipboard?.writeText(user.connect_url!); toast.success("Link copied") }}>Copy</Button>

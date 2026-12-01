@@ -12,7 +12,7 @@ use Illuminate\Support\Str;
  */
 class Partner extends Model
 {
-    protected $fillable = ['name', 'is_active', 'sync_interval_seconds', 'connect_token'];
+    protected $fillable = ['name', 'is_active', 'sync_interval_seconds', 'connect_token', 'shopify_app'];
 
     protected static function booted(): void
     {

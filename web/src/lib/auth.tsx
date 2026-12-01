@@ -7,6 +7,8 @@ interface AuthState {
   loading: boolean
   impersonating: boolean
   login: (email: string, password: string) => Promise<void>
+  requestCode: (email: string) => Promise<void>
+  loginWithCode: (email: string, code: string) => Promise<void>
   logout: () => Promise<void>
   exitImpersonation: () => void
   can: (permission: string) => boolean
@@ -46,6 +48,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .finally(() => setLoading(false))
   }, [])
 
+  async function requestCode(email: string) {
+    await api.post("/login/code", { email })
+  }
+
+  async function loginWithCode(email: string, code: string) {
+    const res = await api.post<{ token: string; user: User }>("/login/code/verify", { email, code })
+    setToken(res.data.token)
+    setUser(res.data.user)
+  }
+
   async function login(email: string, password: string) {
     const res = await api.post<{ token: string; user: User }>("/login", { email, password })
     setToken(res.data.token)
@@ -80,7 +92,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const can = (permission: string) => !!user?.permissions.includes(permission)
 
   return (
-    <AuthContext.Provider value={{ user, loading, impersonating, login, logout, exitImpersonation, can }}>
+    <AuthContext.Provider value={{ user, loading, impersonating, login, requestCode, loginWithCode, logout, exitImpersonation, can }}>
       {children}
     </AuthContext.Provider>
   )

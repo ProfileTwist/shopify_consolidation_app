@@ -4,6 +4,9 @@ import ProtectedRoute from "@/components/ProtectedRoute"
 import Layout from "@/components/Layout"
 import LoginPage from "@/pages/LoginPage"
 import ConnectPage from "@/pages/ConnectPage"
+import PrivacyPage from "@/pages/PrivacyPage"
+import TermsPage from "@/pages/TermsPage"
+import InstalledPage from "@/pages/InstalledPage"
 import OrdersPage from "@/pages/OrdersPage"
 import OrderDetailPage from "@/pages/OrderDetailPage"
 import PayoutsPage from "@/pages/PayoutsPage"
@@ -20,6 +23,9 @@ export default function App() {
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/connect/:token" element={<ConnectPage />} />
+          <Route path="/privacy" element={<PrivacyPage />} />
+          <Route path="/terms" element={<TermsPage />} />
+          <Route path="/installed" element={<InstalledPage />} />
           <Route
             element={
               <ProtectedRoute>

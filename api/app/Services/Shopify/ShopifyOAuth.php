@@ -17,9 +17,62 @@ use RuntimeException;
  */
 class ShopifyOAuth
 {
-    public function isConfigured(): bool
+    /**
+     * Credentials for one of the Shopify apps this backend serves. Null (or an
+     * unknown key) = the main public app; otherwise a key from shopify.extra_apps.
+     *
+     * An extra app may set its own "scopes"; otherwise it requests shopify.scopes.
+     *
+     * @return array{key: ?string, name: string, client_id: ?string, client_secret: ?string, scopes: string}
+     */
+    public function app(?string $key = null): array
     {
-        return ! empty(config('shopify.client_id')) && ! empty(config('shopify.client_secret'));
+        $extra = $key ? (config('shopify.extra_apps')[$key] ?? null) : null;
+        if (is_array($extra)) {
+            return [
+                'key' => $key,
+                'name' => (string) ($extra['name'] ?? $key),
+                'client_id' => $extra['client_id'] ?? null,
+                'client_secret' => $extra['client_secret'] ?? null,
+                'scopes' => (string) ($extra['scopes'] ?? config('shopify.scopes')),
+            ];
+        }
+
+        return [
+            'key' => null,
+            'name' => (string) config('shopify.app_name'),
+            'client_id' => config('shopify.client_id'),
+            'client_secret' => config('shopify.client_secret'),
+            'scopes' => (string) config('shopify.scopes'),
+        ];
+    }
+
+    /** Whether $key names an extra app (null always counts: the main app). */
+    public function hasApp(?string $key): bool
+    {
+        return $key === null || is_array(config('shopify.extra_apps')[$key] ?? null);
+    }
+
+    /**
+     * Every app this backend serves, for the admin app picker.
+     *
+     * @return list<array{key: ?string, name: string}>
+     */
+    public function apps(): array
+    {
+        $list = [['key' => null, 'name' => (string) config('shopify.app_name')]];
+        foreach (array_keys(config('shopify.extra_apps') ?? []) as $key) {
+            $list[] = ['key' => (string) $key, 'name' => $this->app((string) $key)['name']];
+        }
+
+        return $list;
+    }
+
+    public function isConfigured(?string $app = null): bool
+    {
+        $a = $this->app($app);
+
+        return ! empty($a['client_id']) && ! empty($a['client_secret']);
     }
 
     /**
@@ -43,11 +96,12 @@ class ShopifyOAuth
      * Build the Shopify authorize URL. The `state` (a CSRF nonce) must be
      * echoed back and verified in the callback.
      */
-    public function buildAuthorizeUrl(string $shopDomain, string $state): string
+    public function buildAuthorizeUrl(string $shopDomain, string $state, ?string $app = null): string
     {
+        $a = $this->app($app);
         $query = http_build_query([
-            'client_id' => config('shopify.client_id'),
-            'scope' => config('shopify.scopes'),
+            'client_id' => $a['client_id'],
+            'scope' => $a['scopes'],
             'redirect_uri' => config('shopify.redirect_uri'),
             'state' => $state,
         ]);
@@ -66,7 +120,7 @@ class ShopifyOAuth
      *
      * @param  array<string, mixed>  $params
      */
-    public function verifyHmac(array $params): bool
+    public function verifyHmac(array $params, ?string $app = null): bool
     {
         $hmac = $params['hmac'] ?? null;
         if (! $hmac) {
@@ -76,7 +130,7 @@ class ShopifyOAuth
         unset($params['hmac'], $params['signature']);
         ksort($params);
 
-        $computed = hash_hmac('sha256', http_build_query($params), config('shopify.client_secret'));
+        $computed = hash_hmac('sha256', http_build_query($params), (string) $this->app($app)['client_secret']);
 
         return hash_equals($computed, (string) $hmac);
     }
@@ -84,13 +138,14 @@ class ShopifyOAuth
     /**
      * Exchange the authorization code for a permanent Admin API access token.
      */
-    public function exchangeCodeForToken(string $shopDomain, string $code): string
+    public function exchangeCodeForToken(string $shopDomain, string $code, ?string $app = null): string
     {
+        $creds = $this->app($app);
         $response = Http::asJson()
             ->timeout(config('shopify.timeout'))
             ->post("https://{$shopDomain}/admin/oauth/access_token", [
-                'client_id' => config('shopify.client_id'),
-                'client_secret' => config('shopify.client_secret'),
+                'client_id' => $creds['client_id'],
+                'client_secret' => $creds['client_secret'],
                 'code' => $code,
             ]);
 
@@ -99,6 +154,26 @@ class ShopifyOAuth
         }
 
         return (string) $response->json('access_token');
+    }
+
+    /**
+     * Whether Shopify still accepts this access token. Only a 401/403 counts as
+     * revoked (e.g. the app was uninstalled and we missed the webhook); network
+     * errors and other statuses count as still working, so a Shopify hiccup never
+     * forces a merchant through OAuth again.
+     */
+    public function tokenWorks(string $shopDomain, string $accessToken): bool
+    {
+        try {
+            $status = Http::withHeaders(['X-Shopify-Access-Token' => $accessToken])
+                ->timeout(5)
+                ->get("https://{$shopDomain}/admin/api/" . config('shopify.api_version') . '/shop.json')
+                ->status();
+        } catch (\Throwable) {
+            return true;
+        }
+
+        return ! in_array($status, [401, 403], true);
     }
 
     /**
@@ -113,7 +188,7 @@ class ShopifyOAuth
         }
 
         $version = config('shopify.api_version');
-        $topics = ['orders/create', 'orders/updated', 'orders/cancelled', 'orders/fulfilled'];
+        $topics = ['orders/create', 'orders/updated', 'orders/cancelled', 'orders/fulfilled', 'app/uninstalled'];
 
         foreach ($topics as $topic) {
             Http::withHeaders(['X-Shopify-Access-Token' => $accessToken])

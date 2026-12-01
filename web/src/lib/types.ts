@@ -68,6 +68,8 @@ export interface Partner {
   name: string
   is_active: boolean
   sync_interval_seconds: number
+  /** Shopify app this partner's stores connect through; null = the main public app. */
+  shopify_app: string | null
   connect_url: string
   orders_count: number
   payouts_count: number

@@ -68,6 +68,8 @@ class PartnerController extends Controller
             'name' => ['sometimes', 'string', 'max:255'],
             'is_active' => ['sometimes', 'boolean'],
             'sync_interval_seconds' => ['sometimes', 'integer', 'min:5', 'max:86400'],
+            // Which Shopify app this partner's stores connect through (null = main app).
+            'shopify_app' => ['sometimes', 'nullable', Rule::in(array_keys(config('shopify.extra_apps') ?? []))],
         ]);
 
         $partner->update($data);
@@ -176,6 +178,7 @@ class PartnerController extends Controller
             'name' => $partner->name,
             'is_active' => $partner->is_active,
             'sync_interval_seconds' => $partner->sync_interval_seconds,
+            'shopify_app' => $partner->shopify_app,
             'connect_url' => $partner->connectUrl(),
             'orders_count' => $stores->sum('orders_count'),
             'payouts_count' => $stores->sum('payouts_count'),

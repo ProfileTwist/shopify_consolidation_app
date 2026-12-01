@@ -95,7 +95,7 @@ class ShopifyClient
                 'total_amount' => (float) ($o['total_price'] ?? 0),
                 'shopify_created_at' => $this->date($o['created_at'] ?? null),
                 'shopify_updated_at' => $this->date($o['updated_at'] ?? null),
-                'raw' => $o,
+                'raw' => OrderScrubber::order($o),
                 'line_items' => collect($o['line_items'] ?? [])->map(fn ($li) => [
                     'shopify_id' => (string) ($li['id'] ?? ''),
                     'shopify_product_id' => isset($li['product_id']) ? (string) $li['product_id'] : null,
@@ -103,7 +103,7 @@ class ShopifyClient
                     'quantity' => (float) ($li['quantity'] ?? 0),
                     'unit_price' => (float) ($li['price'] ?? 0),
                     'total_price' => (float) ($li['price'] ?? 0) * (float) ($li['quantity'] ?? 0),
-                    'raw' => $li,
+                    'raw' => OrderScrubber::lineItem($li),
                 ])->all(),
             ];
         })->all();

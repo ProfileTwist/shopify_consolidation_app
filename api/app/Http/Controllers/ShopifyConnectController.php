@@ -86,19 +86,23 @@ class ShopifyConnectController extends Controller
         $interval = $partner->sync_interval_seconds ?? 60;
         $name = ($name ?: null) ?: $this->nameFromDomain($shop);
 
-        if ($this->oauth->isConfigured()) {
+        // Each partner connects through its own Shopify app (null = the main public app).
+        $app = $partner->shopify_app;
+
+        if ($this->oauth->isConfigured($app)) {
             $state = $this->oauth->newState();
             Cache::put("shopify-oauth:{$state}", [
                 'shop' => $shop,
                 'name' => $name,
                 'interval' => $interval,
                 'partner_id' => $partner->id,
+                'app' => $app,
                 'return_to' => $returnTo,
             ], now()->addMinutes(10));
 
             return response()->json([
                 'mode' => 'oauth',
-                'url' => $this->oauth->buildAuthorizeUrl($shop, $state),
+                'url' => $this->oauth->buildAuthorizeUrl($shop, $state, $app),
             ]);
         }
 
@@ -130,17 +134,67 @@ class ShopifyConnectController extends Controller
         ]);
     }
 
+    /**
+     * App URL entry point. Shopify sends the merchant here (signed with an HMAC)
+     * when they install from the App Store listing, an install link, or open the
+     * app from their admin. Already-connected shops go to the confirmation page;
+     * otherwise we start OAuth. A store installed this way with no partner yet is
+     * attached to one by staff afterwards.
+     *
+     * Each Shopify app has its own App URL: /api/shopify/install for the main app,
+     * /api/shopify/install/{app} for an extra app such as a retailer-branded one.
+     */
+    public function install(Request $request, ?string $app = null): RedirectResponse
+    {
+        $frontend = rtrim(config('shopify.frontend_url'), '/');
+        $shop = $this->oauth->normalizeDomain((string) $request->query('shop'));
+
+        if (! $shop || ! $this->oauth->hasApp($app) || ! $this->oauth->isConfigured($app)
+            || ! $this->oauth->verifyHmac($request->query(), $app)) {
+            return redirect()->away("{$frontend}/installed?error=bad_request");
+        }
+
+        $existing = Store::where('shop_domain', $shop)->first();
+        // Already connected through this same app with a working token: nothing to do.
+        // Connected through a different app, or the token was revoked (uninstalled and
+        // we missed the webhook): run OAuth so the store gets a fresh token for this app.
+        if ($existing && $existing->is_active && $existing->access_token && $existing->shopify_app === $app
+            && $this->oauth->tokenWorks($shop, $existing->access_token)) {
+            $appName = rawurlencode($this->oauth->app($app)['name']);
+
+            return redirect()->away("{$frontend}/installed?shop={$shop}&app_name={$appName}");
+        }
+
+        $state = $this->oauth->newState();
+        Cache::put("shopify-oauth:{$state}", [
+            'shop' => $shop,
+            'name' => $existing->name ?? $this->nameFromDomain($shop),
+            'interval' => $existing->sync_interval_seconds ?? 86400,
+            // Installs from the listing have no partner yet. During App Store review this
+            // points at the reviewers' demo partner so their store shows up when they sign in.
+            'partner_id' => $existing->partner_id ?? (config('shopify.unassigned_partner_id') ?: null),
+            'app' => $app,
+            'return_to' => '/installed',
+        ], now()->addMinutes(10));
+
+        return redirect()->away($this->oauth->buildAuthorizeUrl($shop, $state, $app));
+    }
+
     public function callback(Request $request): RedirectResponse
     {
         $frontend = rtrim(config('shopify.frontend_url'), '/');
         $to = fn (string $path, string $qs) => redirect()->away("{$frontend}{$path}?{$qs}");
 
         try {
-            if (! $this->oauth->verifyHmac($request->query())) {
+            // The state we stored says which app this install is for, and so which
+            // secret Shopify signed the callback with.
+            $state = (string) $request->query('state');
+            $app = Cache::get("shopify-oauth:{$state}")['app'] ?? null;
+
+            if (! $this->oauth->verifyHmac($request->query(), $app)) {
                 return $to('/partners', 'connected=0&error=bad_signature');
             }
 
-            $state = (string) $request->query('state');
             $cached = Cache::pull("shopify-oauth:{$state}");
             $shop = $this->oauth->normalizeDomain((string) $request->query('shop'));
 
@@ -151,7 +205,10 @@ class ShopifyConnectController extends Controller
             }
 
             $partnerId = (int) ($cached['partner_id'] ?? 0);
-            $token = $this->oauth->exchangeCodeForToken($shop, (string) $request->query('code'));
+            $token = $this->oauth->exchangeCodeForToken($shop, (string) $request->query('code'), $app);
+
+            // A reinstall with no partner in the request keeps the store's existing partner.
+            $partnerId = $partnerId ?: (int) Store::where('shop_domain', $shop)->value('partner_id');
 
             $store = Store::updateOrCreate(
                 ['shop_domain' => $shop],
@@ -160,6 +217,7 @@ class ShopifyConnectController extends Controller
                     'name' => $cached['name'],
                     'platform' => 'shopify',
                     'auth_type' => 'oauth',
+                    'shopify_app' => $app,
                     'access_token' => $token,
                     'is_active' => true,
                     'status' => 'pending',
@@ -171,11 +229,19 @@ class ShopifyConnectController extends Controller
             $this->oauth->registerWebhooks($shop, $token);
             PullShopifyDataJob::dispatch($store->id);
 
-            return $to($returnTo, "connected=1&shop={$shop}");
+            $appName = rawurlencode($this->oauth->app($app)['name']);
+
+            return $to($returnTo, "connected=1&shop={$shop}&app_name={$appName}");
         } catch (Throwable $e) {
             report($e);
             return $to('/partners', 'connected=0&error=install_failed');
         }
+    }
+
+    /** Shopify apps this backend serves, for the partner app picker. */
+    public function apps(): JsonResponse
+    {
+        return response()->json(['data' => $this->oauth->apps()]);
     }
 
     private function nameFromDomain(string $shop): string

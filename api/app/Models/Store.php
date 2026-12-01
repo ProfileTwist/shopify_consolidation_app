@@ -15,6 +15,7 @@ class Store extends Model
         'instance_url',
         'shop_domain',
         'auth_type',
+        'shopify_app',
         'client_id',
         'client_secret',
         'username',

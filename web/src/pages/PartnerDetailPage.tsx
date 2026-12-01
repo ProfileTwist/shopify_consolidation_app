@@ -53,6 +53,7 @@ export default function PartnerDetailPage() {
   const [editOpen, setEditOpen] = useState(false)
   const [editName, setEditName] = useState("")
   const [editActive, setEditActive] = useState(true)
+  const [editApp, setEditApp] = useState("")
   const [storeId, setStoreId] = useState("")
   const [showAdd, setShowAdd] = useState(false)
   const [nu, setNu] = useState({ name: "", email: "", password: "", role: "admin" })
@@ -81,9 +82,14 @@ export default function PartnerDetailPage() {
   })
 
   const savePartner = useMutation({
-    mutationFn: () => api.put(`/partners/${id}`, { name: editName.trim(), is_active: editActive }),
+    mutationFn: () => api.put(`/partners/${id}`, { name: editName.trim(), is_active: editActive, shopify_app: editApp || null }),
     onSuccess: () => { toast.success("Partner updated"); setEditOpen(false); invalidate() },
     onError: (e) => toast.error(errMsg(e, "Could not update partner")),
+  })
+  // Shopify apps this backend serves (main public app + retailer-branded ones).
+  const { data: apps } = useQuery({
+    queryKey: ["shopify-apps"],
+    queryFn: async () => (await api.get<{ data: { key: string | null; name: string }[] }>("/shopify/apps")).data.data,
   })
   const saveInterval = useMutation({
     mutationFn: (secs: number) => api.put(`/partners/${id}`, { sync_interval_seconds: secs }),
@@ -127,6 +133,7 @@ export default function PartnerDetailPage() {
   const p = data.data
   const unassigned = data.unassigned_stores
   const curInterval = intervalSec ?? p.sync_interval_seconds
+  const appName = apps?.find((a) => (a.key ?? null) === (p.shopify_app ?? null))?.name ?? "Liquor eCommerce Connect"
 
   return (
     <div className="space-y-6">
@@ -140,7 +147,7 @@ export default function PartnerDetailPage() {
           size="sm"
           variant="outline"
           className="ml-auto"
-          onClick={() => { setEditName(p.name); setEditActive(p.is_active); setEditOpen(true) }}
+          onClick={() => { setEditName(p.name); setEditActive(p.is_active); setEditApp(p.shopify_app ?? ""); setEditOpen(true) }}
         >
           <Pencil className="mr-1 size-4" /> Edit
         </Button>
@@ -154,6 +161,20 @@ export default function PartnerDetailPage() {
               <Label htmlFor="partner-name">Name</Label>
               <Input id="partner-name" value={editName} onChange={(e) => setEditName(e.target.value)} />
             </div>
+            {apps && apps.length > 1 && (
+              <div className="space-y-2">
+                <Label htmlFor="partner-app">Shopify app</Label>
+                <select
+                  id="partner-app"
+                  value={editApp}
+                  onChange={(e) => setEditApp(e.target.value)}
+                  className="h-9 w-full rounded-md border bg-transparent px-3 text-sm"
+                >
+                  {apps.map((a) => <option key={a.key ?? ""} value={a.key ?? ""}>{a.name}</option>)}
+                </select>
+                <p className="text-xs text-muted-foreground">New stores for this partner connect through this app.</p>
+              </div>
+            )}
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={editActive} onChange={(e) => setEditActive(e.target.checked)} className="size-4" />
               Active (syncing enabled)
@@ -186,9 +207,23 @@ export default function PartnerDetailPage() {
 
       <Card>
         <CardHeader><CardTitle>Client connect link</CardTitle></CardHeader>
-        <CardContent className="space-y-2">
-          <p className="text-sm text-muted-foreground">
-            Share this link with a store owner — they connect their own Shopify store, attached to this partner.
+        <CardContent className="space-y-3">
+          <ol className="list-decimal space-y-1.5 pl-5 text-sm text-muted-foreground">
+            <li>
+              <span className="font-medium text-foreground">Get the store's address</span> (
+              <code className="text-xs">their-store.myshopify.com</code>) from the client.
+            </li>
+            <li>
+              <span className="font-medium text-foreground">Enable it in Shopify:</span> Partners → Apps → {appName} →
+              Distribution → Custom distribution → enter the store (or its Shopify Plus organization).
+            </li>
+            <li>
+              <span className="font-medium text-foreground">Send the owner this link.</span> They enter their store address and click
+              Install on Shopify; the store is attached to this partner automatically.
+            </li>
+          </ol>
+          <p className="text-xs text-muted-foreground">
+            Stores that weren't enabled in step 2 see “This app can't be installed yet” on Shopify.
           </p>
           <div className="flex items-center gap-2">
             <Input readOnly value={p.connect_url} className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />

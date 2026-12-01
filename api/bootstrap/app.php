@@ -19,6 +19,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'role_or_permission' => \Spatie\Permission\Middleware\RoleOrPermissionMiddleware::class,
             'staff' => \App\Http\Middleware\EnsureStaff::class,
             'view_data' => \App\Http\Middleware\CanViewData::class,
+            'log_pii' => \App\Http\Middleware\LogPersonalDataAccess::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

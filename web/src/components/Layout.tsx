@@ -52,7 +52,7 @@ export default function Layout() {
           <SidebarTrigger className="-ml-1" />
           <Separator orientation="vertical" className="mr-2 h-4" />
           <div className="flex flex-col">
-            <span className="text-xs text-muted-foreground">Shopify Consolidator</span>
+            <span className="text-xs text-muted-foreground">Liquor eCommerce</span>
             <span className="text-sm font-medium">{title}</span>
           </div>
 

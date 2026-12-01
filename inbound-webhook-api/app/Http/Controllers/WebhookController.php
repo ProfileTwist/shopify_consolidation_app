@@ -29,7 +29,7 @@ class WebhookController extends Controller
 
         // 1. Verify the signature over the RAW body (never the parsed JSON).
         if ($source === 'shopify' && ! ($config['skip_verification'] ?? false)) {
-            if (! $this->verifyShopify($rawBody, $request->header('X-Shopify-Hmac-SHA256'), $config['secret'] ?? '')) {
+            if (! $this->verifyShopify($rawBody, $request->header('X-Shopify-Hmac-SHA256'), $this->shopifySecrets($config))) {
                 return response()->json(['error' => 'Invalid signature.'], 401);
             }
         }
@@ -58,17 +58,41 @@ class WebhookController extends Controller
     }
 
     /**
-     * Constant-time verification of Shopify's base64 HMAC-SHA256 over the body.
+     * Every app secret a Shopify webhook may be signed with: the main app's, plus
+     * each extra app's (one backend serves several Shopify apps).
+     *
+     * @param  array<string, mixed>  $config
+     * @return list<string>
      */
-    private function verifyShopify(string $rawBody, ?string $hmacHeader, string $secret): bool
+    private function shopifySecrets(array $config): array
     {
-        if (empty($hmacHeader) || empty($secret)) {
+        $secrets = [(string) ($config['secret'] ?? '')];
+        foreach ((array) ($config['extra_apps'] ?? []) as $app) {
+            $secrets[] = (string) ($app['client_secret'] ?? '');
+        }
+
+        return array_values(array_filter($secrets));
+    }
+
+    /**
+     * Constant-time verification of Shopify's base64 HMAC-SHA256 over the body,
+     * accepted if it matches any of the app secrets.
+     *
+     * @param  list<string>  $secrets
+     */
+    private function verifyShopify(string $rawBody, ?string $hmacHeader, array $secrets): bool
+    {
+        if (empty($hmacHeader)) {
             return false;
         }
 
-        $computed = base64_encode(hash_hmac('sha256', $rawBody, $secret, true));
+        $ok = false;
+        foreach ($secrets as $secret) {
+            $computed = base64_encode(hash_hmac('sha256', $rawBody, $secret, true));
+            $ok = hash_equals($computed, $hmacHeader) || $ok;
+        }
 
-        return hash_equals($computed, $hmacHeader);
+        return $ok;
     }
 
     /**

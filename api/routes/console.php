@@ -20,3 +20,10 @@ Schedule::command('sync:due')
 Schedule::command('shopify:sync')
     ->daily()
     ->withoutOverlapping();
+
+// Privacy (GDPR) and app/uninstalled webhooks arrive on the webhooks SQS queue.
+// Personal-data access log is kept for one year.
+Schedule::call(fn () => \Illuminate\Support\Facades\DB::table('data_access_logs')->where('created_at', '<', now()->subYear())->delete())->daily()->name('data-access-logs:prune');
+Schedule::command('shopify:process-webhooks')
+    ->everyMinute()
+    ->withoutOverlapping();
