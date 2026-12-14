@@ -21,7 +21,9 @@ class Store extends Model
         'username',
         'password',
         'access_token',
+        'refresh_token',
         'token_expires_at',
+        'refresh_token_expires_at',
         'is_active',
         'sync_interval_seconds',
         'status',
@@ -39,6 +41,7 @@ class Store extends Model
         'username',
         'password',
         'access_token',
+        'refresh_token',
     ];
 
     protected function casts(): array
@@ -49,7 +52,9 @@ class Store extends Model
             'username' => 'encrypted',
             'password' => 'encrypted',
             'access_token' => 'encrypted',
+            'refresh_token' => 'encrypted',
             'token_expires_at' => 'datetime',
+            'refresh_token_expires_at' => 'datetime',
             'last_synced_at' => 'datetime',
             'is_active' => 'boolean',
             'payments_enabled' => 'boolean',

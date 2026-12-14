@@ -132,6 +132,7 @@ class ComplianceHandler
                 'is_active' => false,
                 'status' => 'redacted',
                 'access_token' => null,
+                'refresh_token' => null,
                 'last_error' => null,
             ]);
         }
@@ -142,7 +143,7 @@ class ComplianceHandler
     private function uninstalled($stores): array
     {
         foreach ($stores as $store) {
-            $store->update(['is_active' => false, 'status' => 'uninstalled', 'access_token' => null]);
+            $store->update(['is_active' => false, 'status' => 'uninstalled', 'access_token' => null, 'refresh_token' => null]);
         }
 
         return ['stores_deactivated' => $stores->count()];

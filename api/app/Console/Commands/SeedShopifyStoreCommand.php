@@ -35,7 +35,7 @@ class SeedShopifyStoreCommand extends Command
         }
 
         $this->base = "https://{$store->shop_domain}/admin/api/" . config('shopify.api_version');
-        $http = fn (): PendingRequest => Http::withHeaders(['X-Shopify-Access-Token' => $store->access_token])
+        $http = fn (): PendingRequest => Http::withHeaders(['X-Shopify-Access-Token' => app(\App\Services\Shopify\ShopifyOAuth::class)->accessToken($store)])
             ->timeout(config('shopify.timeout'));
 
         if (! $this->option('keep')) {

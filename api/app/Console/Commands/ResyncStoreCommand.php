@@ -69,7 +69,7 @@ class ResyncStoreCommand extends Command
     private function pruneUpstreamUnlinkedOrders(Store $store): void
     {
         $base = "https://{$store->shop_domain}/admin/api/" . config('shopify.api_version');
-        $headers = ['X-Shopify-Access-Token' => $store->access_token];
+        $headers = ['X-Shopify-Access-Token' => app(\App\Services\Shopify\ShopifyOAuth::class)->accessToken($store)];
 
         $res = Http::withHeaders($headers)->timeout(config('shopify.timeout'))
             ->get("{$base}/orders.json", ['status' => 'any', 'limit' => 250, 'fields' => 'id,name,line_items']);

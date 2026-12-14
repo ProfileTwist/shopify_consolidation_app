@@ -159,7 +159,7 @@ class ShopifyConnectController extends Controller
         // Connected through a different app, or the token was revoked (uninstalled and
         // we missed the webhook): run OAuth so the store gets a fresh token for this app.
         if ($existing && $existing->is_active && $existing->access_token && $existing->shopify_app === $app
-            && $this->oauth->tokenWorks($shop, $existing->access_token)) {
+            && $this->oauth->tokenWorks($existing)) {
             $appName = rawurlencode($this->oauth->app($app)['name']);
 
             return redirect()->away("{$frontend}/installed?shop={$shop}&app_name={$appName}");
@@ -218,7 +218,10 @@ class ShopifyConnectController extends Controller
                     'platform' => 'shopify',
                     'auth_type' => 'oauth',
                     'shopify_app' => $app,
-                    'access_token' => $token,
+                    'access_token' => $token['access_token'],
+                    'refresh_token' => $token['refresh_token'],
+                    'token_expires_at' => $token['token_expires_at'],
+                    'refresh_token_expires_at' => $token['refresh_token_expires_at'],
                     'is_active' => true,
                     'status' => 'pending',
                     'payments_enabled' => true,
@@ -226,7 +229,7 @@ class ShopifyConnectController extends Controller
                 ]
             );
 
-            $this->oauth->registerWebhooks($shop, $token);
+            $this->oauth->registerWebhooks($shop, $token['access_token']);
             PullShopifyDataJob::dispatch($store->id);
 
             $appName = rawurlencode($this->oauth->app($app)['name']);

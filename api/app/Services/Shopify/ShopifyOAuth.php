@@ -2,6 +2,9 @@
 
 namespace App\Services\Shopify;
 
+use App\Models\Store;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -12,7 +15,8 @@ use RuntimeException;
  *   1. buildAuthorizeUrl()  -> redirect merchant to Shopify to approve scopes
  *   2. (Shopify redirects back with code + hmac + shop)
  *   3. verifyHmac()         -> confirm the callback really came from Shopify
- *   4. exchangeCodeForToken -> swap the code for a permanent Admin API token
+ *   4. exchangeCodeForToken -> swap the code for an expiring offline token
+ *      (accessToken() refreshes it before it runs out)
  *   5. registerWebhooks()   -> subscribe order webhooks to the webhook service
  */
 class ShopifyOAuth
@@ -136,38 +140,113 @@ class ShopifyOAuth
     }
 
     /**
-     * Exchange the authorization code for a permanent Admin API access token.
+     * Exchange the authorization code for an expiring offline token. Shopify no
+     * longer accepts non-expiring tokens: the access token lasts about an hour
+     * and comes with a 90-day refresh token (see accessToken()).
+     *
+     * @return array{access_token: string, refresh_token: ?string, token_expires_at: ?Carbon, refresh_token_expires_at: ?Carbon}
      */
-    public function exchangeCodeForToken(string $shopDomain, string $code, ?string $app = null): string
+    public function exchangeCodeForToken(string $shopDomain, string $code, ?string $app = null): array
     {
         $creds = $this->app($app);
-        $response = Http::asJson()
+        $response = Http::asForm()
+            ->acceptJson()
             ->timeout(config('shopify.timeout'))
             ->post("https://{$shopDomain}/admin/oauth/access_token", [
                 'client_id' => $creds['client_id'],
                 'client_secret' => $creds['client_secret'],
                 'code' => $code,
+                'expiring' => 1,
             ]);
 
         if ($response->failed() || ! $response->json('access_token')) {
             throw new RuntimeException('Token exchange failed: ' . $response->body());
         }
 
-        return (string) $response->json('access_token');
+        return $this->tokenFields($response->json());
     }
 
     /**
-     * Whether Shopify still accepts this access token. Only a 401/403 counts as
+     * A usable Admin API token for this store, refreshing it first when it
+     * expires within five minutes. Refreshes are locked per store because each
+     * refresh retires the previous refresh token: two at once would lose one.
+     */
+    public function accessToken(Store $store): string
+    {
+        if (! $this->needsRefresh($store)) {
+            return (string) $store->access_token;
+        }
+
+        return Cache::lock("shopify-token-refresh:{$store->id}", 30)->block(20, function () use ($store) {
+            // Another worker may have refreshed while we waited for the lock.
+            $store->refresh();
+            if (! $this->needsRefresh($store)) {
+                return (string) $store->access_token;
+            }
+
+            $creds = $this->app($store->shopify_app);
+            $response = Http::asForm()
+                ->acceptJson()
+                ->timeout(config('shopify.timeout'))
+                ->post("https://{$store->shop_domain}/admin/oauth/access_token", [
+                    'grant_type' => 'refresh_token',
+                    'client_id' => $creds['client_id'],
+                    'client_secret' => $creds['client_secret'],
+                    'refresh_token' => $store->refresh_token,
+                ]);
+
+            if ($response->failed() || ! $response->json('access_token')) {
+                throw new RuntimeException("Shopify token refresh failed ({$response->status()}): " . $response->body());
+            }
+
+            $fields = $this->tokenFields($response->json());
+            // Keep the current refresh token if Shopify didn't send a new one.
+            $store->update(array_filter($fields, fn ($v) => $v !== null) + ['access_token' => $fields['access_token']]);
+
+            return $fields['access_token'];
+        });
+    }
+
+    private function needsRefresh(Store $store): bool
+    {
+        return $store->refresh_token
+            && (! $store->access_token || ! $store->token_expires_at || $store->token_expires_at->lte(now()->addMinutes(5)));
+    }
+
+    /**
+     * @param  array<string, mixed>  $json
+     * @return array{access_token: string, refresh_token: ?string, token_expires_at: ?Carbon, refresh_token_expires_at: ?Carbon}
+     */
+    private function tokenFields(array $json): array
+    {
+        $in = fn (string $key) => isset($json[$key]) ? Carbon::now()->addSeconds((int) $json[$key]) : null;
+
+        return [
+            'access_token' => (string) $json['access_token'],
+            'refresh_token' => $json['refresh_token'] ?? null,
+            'token_expires_at' => $in('expires_in'),
+            'refresh_token_expires_at' => $in('refresh_token_expires_in'),
+        ];
+    }
+
+    /**
+     * Whether Shopify still accepts this store's access token. Only a 401/403 counts as
      * revoked (e.g. the app was uninstalled and we missed the webhook); network
      * errors and other statuses count as still working, so a Shopify hiccup never
      * forces a merchant through OAuth again.
      */
-    public function tokenWorks(string $shopDomain, string $accessToken): bool
+    public function tokenWorks(Store $store): bool
     {
         try {
-            $status = Http::withHeaders(['X-Shopify-Access-Token' => $accessToken])
+            $token = $this->accessToken($store);
+        } catch (\Throwable) {
+            return false; // the refresh token was rejected or has expired
+        }
+
+        try {
+            $status = Http::withHeaders(['X-Shopify-Access-Token' => $token])
                 ->timeout(5)
-                ->get("https://{$shopDomain}/admin/api/" . config('shopify.api_version') . '/shop.json')
+                ->get("https://{$store->shop_domain}/admin/api/" . config('shopify.api_version') . '/shop.json')
                 ->status();
         } catch (\Throwable) {
             return true;

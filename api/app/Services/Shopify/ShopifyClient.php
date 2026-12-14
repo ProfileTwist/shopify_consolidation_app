@@ -20,6 +20,10 @@ use RuntimeException;
  */
 class ShopifyClient
 {
+    public function __construct(protected ShopifyOAuth $oauth)
+    {
+    }
+
     protected function driver(Store $c): string
     {
         return $c->auth_type === 'mock' ? 'mock' : config('shopify.driver', 'mock');
@@ -68,7 +72,7 @@ class ShopifyClient
     protected function fetchOrdersHttp(Store $connection): array
     {
         // Admin REST: orders with the live status fields the proposal needs.
-        $response = Http::withHeaders(['X-Shopify-Access-Token' => $connection->access_token])
+        $response = Http::withHeaders(['X-Shopify-Access-Token' => $this->oauth->accessToken($connection)])
             ->timeout(config('shopify.timeout'))
             ->acceptJson()
             ->get($this->baseUrl($connection) . '/orders.json', [
@@ -112,7 +116,7 @@ class ShopifyClient
     /** @return array<int, array<string, mixed>> */
     protected function fetchPayoutsHttp(Store $connection): array
     {
-        $payoutsRes = Http::withHeaders(['X-Shopify-Access-Token' => $connection->access_token])
+        $payoutsRes = Http::withHeaders(['X-Shopify-Access-Token' => $this->oauth->accessToken($connection)])
             ->timeout(config('shopify.timeout'))
             ->acceptJson()
             ->get($this->baseUrl($connection) . '/shopify_payments/payouts.json', ['limit' => 250]);
@@ -144,7 +148,7 @@ class ShopifyClient
     /** @return array<int, array<string, mixed>> */
     protected function fetchPayoutTransactionsHttp(Store $connection, string $payoutId): array
     {
-        $res = Http::withHeaders(['X-Shopify-Access-Token' => $connection->access_token])
+        $res = Http::withHeaders(['X-Shopify-Access-Token' => $this->oauth->accessToken($connection)])
             ->timeout(config('shopify.timeout'))
             ->acceptJson()
             ->get($this->baseUrl($connection) . '/shopify_payments/balance/transactions.json', [
@@ -169,7 +173,7 @@ class ShopifyClient
     /** @return array<int, array<string, mixed>> */
     protected function fetchProductsHttp(Store $connection): array
     {
-        $response = Http::withHeaders(['X-Shopify-Access-Token' => $connection->access_token])
+        $response = Http::withHeaders(['X-Shopify-Access-Token' => $this->oauth->accessToken($connection)])
             ->timeout(config('shopify.timeout'))
             ->acceptJson()
             ->get($this->baseUrl($connection) . '/products.json', ['limit' => 250]);
